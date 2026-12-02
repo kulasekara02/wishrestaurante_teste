@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a21">
+  <meta name="description" content="Reserve your table at Wish Restaurante & Sushi in Porto. Explore the menu, share a meal and enjoy the Foz.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Wish Restaurante & Sushi — Porto</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="wordmark" href="#home" aria-label="Wish home"><span class="wordmark-main">WISH</span><span class="wordmark-sub">RESTAURANTE & SUSHI</span></a>
+    <button class="nav-toggle" aria-label="Open navigation" aria-expanded="false">☰</button>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a href="#story">Our story</a><a href="#menu">Menu</a><a href="#gallery">The experience</a><a href="#visit">Find us</a>
+      <a class="nav-group" href="#group-bookings">Group bookings</a><a class="button button-small" href="#booking">Book a table</a>
+      <button class="language-switch" type="button" aria-label="Change language to Portuguese">PT</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-content">
+        <p class="eyebrow"><span></span> FOZ DO DOURO · PORTO</p>
+        <h1>A table for<br><em>the extraordinary.</em></h1>
+        <p class="hero-copy">Japanese precision, Portuguese soul. An invitation to slow down, gather close and savour the moment.</p>
+        <div class="hero-actions"><a class="button" href="#booking">Book your table <span aria-hidden="true">↗</span></a><a class="text-link" href="#menu">Explore our menu <span aria-hidden="true">↓</span></a></div>
+      </div>
+      <div class="hero-note"><span class="gold-line"></span><span>GOOD FOOD. GOOD COMPANY.<br>ALWAYS A LITTLE WISH.</span></div>
+      <div class="hero-mark" aria-hidden="true">W</div>
+      <div class="scroll-cue"><span></span> SCROLL TO DISCOVER</div>
+    </section>
+
+    <section class="intro section-wrap" id="story">
+      <div class="section-kicker">A PLACE TO GATHER <span>—</span> SINCE ALWAYS</div>
+      <div class="intro-grid">
+        <h2>Where Porto<br>meets <em>Japan.</em></h2>
+        <div class="intro-copy">
+          <p>On the quiet square of Largo da Igreja da Foz, Wish brings together the generosity of Portuguese hospitality and the art of Japanese cuisine.</p>
+          <p>Come for a long lunch, a lively dinner, or a reason worth celebrating. There is always room at the table.</p>
+          <a class="text-link dark-link" href="#visit">Discover Wish <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="booking-section" id="booking">
+      <div class="section-wrap">
+        <div class="booking-heading">
+          <div><p class="eyebrow">YOUR TABLE IS WAITING</p><h2>Make a <em>reservation.</em></h2></div>
+          <p>Planning something special? We welcome groups, celebrations and evenings worth remembering.</p>
+        </div>
+        <form id="booking-form" class="booking-form">
+          <div class="form-step"><span class="step-index">01</span><div class="form-step-content">
+            <h3>When are you joining us?</h3>
+            <div class="field-grid field-grid-four">
+              <label>Date<input name="date" type="date" required></label>
+              <label>Service<select name="service" required><option value="dinner">Dinner</option><option value="lunch">Lunch</option></select></label>
+              <label>Arrival time<select name="time" required><option value="">Choose date first</option></select></label>
+              <label>Guests<select name="guests" required></select></label>
+            </div>
+            <p class="availability-note" id="availability-note" aria-live="polite">Choose a date and guest count to see available arrival times.</p>
+            <div class="arrangement-picker" id="arrangement-picker" hidden>
+              <label>Available seating arrangement<select name="tableIds" id="table-arrangement"></select></label>
+              <p class="availability-note" id="arrangement-note"></p>
+            </div>
+          </div></div>
+          <div class="form-step" id="group-bookings"><span class="step-index">02</span><div class="form-step-content">
+            <h3>Find your kind of seating.</h3>
+            <div class="field-grid field-grid-three">
+              <label>Seating area<select name="seatingArea"><option value="any">No preference</option><option value="indoor">Indoor</option><option value="outdoor">Outdoor</option></select></label>
+              <label class="check-field"><input name="oneTable" type="checkbox"> One large table, please</label>
+              <label>Occasion<select name="eventType"><option value="">Just because</option><option>Family gathering</option><option>Birthday</option><option>Business dinner</option><option>Celebration</option><option>Private dinner</option><option>Other group event</option></select></label>
+            </div>
+            <div class="field-grid field-grid-two group-fields">
+              <label>Group name, if applicable<input name="groupName" maxlength="120" placeholder="A family name, team, or celebration"></label>
+              <label>Budget per person (€), optional<input name="budgetPerPerson" type="number" min="0" max="1000" step="0.01"></label>
+            </div>
+            <label class="wide-field">Seating request<textarea name="seatingRequest" rows="2" placeholder="Tables together, a quieter area, or anything else we should know?"></textarea></label>
+          </div></div>
+          <div class="form-step" id="preorder-step"><span class="step-index">03</span><div class="form-step-content">
+            <h3>Something delicious, in advance.</h3>
+            <p class="form-hint">Browse our menu and add any dishes you'd like to request. Your choices are saved with the reservation for the team to review.</p>
+            <div id="preorder-menu" class="preorder-menu"><p class="muted">The restaurant's approved menu will appear here when it has been added.</p></div>
+          </div></div>
+          <div class="form-step"><span class="step-index">04</span><div class="form-step-content">
+            <h3>And who shall we look for?</h3>
+            <div class="field-grid field-grid-two">
+              <label>Full name<input name="customerName" autocomplete="name" required maxlength="150"></label>
+              <label>Email address<input name="email" type="email" autocomplete="email" required></label>
+              <label>Phone number<input name="phone" type="tel" autocomplete="tel" required></label>
+              <label>Country<input name="country" autocomplete="country-name"></label>
+            </div>
+            <div class="field-grid field-grid-two">
+              <label>Allergies<textarea name="allergies" rows="2" placeholder="Please tell us about any allergies."></textarea></label>
+              <label>Dietary needs<textarea name="dietaryRequirements" rows="2" placeholder="Vegetarian, vegan, gluten-related needs, children's meals..."></textarea></label>
+            </div>
+            <label class="wide-field">Anything else?<textarea name="specialRequests" rows="2" placeholder="A note for our team, or a special celebration?"></textarea></label>
+            <div class="privacy-note">We use your details only to manage this reservation. Please let us know about allergies so our team can follow up; menu information is not a guarantee that a dish is allergen-free.</div>
+            <div class="booking-summary" id="booking-summary" hidden aria-live="polite"></div>
+            <div class="order-total" id="order-total" hidden></div>
+            <button class="button submit-button" type="submit">Request this table <span aria-hidden="true">↗</span></button>
+            <p class="booking-feedback" id="booking-feedback" role="status" aria-live="polite"></p>
+          </div></div>
+        </form>
+      </div>
+    </section>
+
+    <section class="menu-section section-wrap" id="menu">
+      <div class="menu-top">
+        <div><p class="eyebrow">MADE TO BE SHARED</p><h2>A little taste<br>of <em>Wish.</em></h2></div>
+        <div class="menu-intro"><p>Thoughtful plates, fresh flavours and a meeting of two food cultures. Our team is preparing the latest approved menu for this page.</p><a class="text-link dark-link" href="#booking">Plan your visit <span aria-hidden="true">↗</span></a></div>
+      </div>
+      <div class="menu-list" id="menu-list"><p class="muted">Official menu details will be published here once the restaurant's menu data is available.</p></div>
+    </section>
+
+    <section class="gallery-section" id="gallery">
+      <div class="section-wrap">
+        <div class="gallery-heading"><div><p class="eyebrow">A FEELING, NOT JUST A MEAL</p><h2>The <em>Wish</em> experience.</h2></div><p>Food, people and place — all best enjoyed around one table.</p></div>
+        <div class="gallery-grid">
+          <article class="gallery-tile gallery-main"><span class="tile-label">THE PLACE</span><span class="tile-caption">A little corner of Foz.</span></article>
+          <article class="gallery-tile gallery-sushi"><span class="tile-label">FROM THE KITCHEN</span><span class="tile-caption">Made with care.</span></article>
+          <article class="gallery-tile gallery-evening"><span class="tile-label">AFTER HOURS</span><span class="tile-caption">Stay for one more.</span></article>
+        </div>
+        <p class="gallery-disclaimer">Restaurant photography will be added from official Wish image assets.</p>
+      </div>
+    </section>
+
+    <section class="visit-section section-wrap" id="visit">
+      <div class="visit-content">
+        <p class="eyebrow">FIND US IN FOZ</p><h2>Make your way<br>to <em>Wish.</em></h2>
+        <address>Largo da Igreja da Foz, 105–107<br>Porto, Portugal</address>
+        <a href="tel:+351912375313">+351 912 375 313</a><a href="mailto:geral@wishrestaurante.com">geral@wishrestaurante.com</a>
+        <div class="hours" id="opening-hours"><h3>Opening hours</h3><p>Every day<br>Lunch 12:00–15:30<br>Dinner 19:00–23:00</p></div>
+        <a class="button" href="#booking">Reserve a table <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="map-frame"><iframe title="Map showing Wish Restaurante & Sushi in Porto" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=Largo+da+Igreja+da+Foz+105+107+Porto+Portugal&output=embed"></iframe><a class="map-link" href="https://maps.google.com/?q=Largo+da+Igreja+da+Foz+105+107+Porto+Portugal" target="_blank" rel="noreferrer">Open directions ↗</a></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <a class="wordmark footer-mark" href="#home"><span class="wordmark-main">WISH</span><span class="wordmark-sub">RESTAURANTE & SUSHI</span></a>
+    <p>Largo da Igreja da Foz, 105–107 · Porto, Portugal<br><a href="tel:+351912375313">+351 912 375 313</a> · <a href="mailto:geral@wishrestaurante.com">geral@wishrestaurante.com</a></p>
+    <div class="footer-links"><a href="https://wishrestaurante.com/" target="_blank" rel="noreferrer">Official website ↗</a><a href="/admin">Restaurant admin</a></div>
+    <small>© <span id="year"></span> Wish Restaurante & Sushi</small>
+  </footer>
+</body>
+</html>

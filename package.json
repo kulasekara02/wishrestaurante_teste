@@ -1,0 +1,14 @@
+{
+  "name": "wish-restaurante-booking",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Customer booking website for Wish Restaurante & Sushi, Porto",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --watch --disable-warning=ExperimentalWarning server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  }
+}

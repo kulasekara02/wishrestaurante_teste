@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a21">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <title>Restaurant admin — Wish</title>
+  <link rel="stylesheet" href="/styles.css"><script src="/admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <header class="admin-header"><a class="wordmark" href="/"><span class="wordmark-main">WISH</span><span class="wordmark-sub">RESTAURANTE & SUSHI</span></a><a href="/" class="text-link">View customer website ↗</a></header>
+  <main class="admin-wrap">
+    <div id="login-panel">
+      <p class="eyebrow">PRIVATE RESTAURANT AREA</p><h1>Welcome back.</h1>
+      <section class="admin-card">
+        <h2>Manager sign in</h2><p class="muted">Admin access requires a server-side <code>ADMIN_PASSWORD</code> setting.</p>
+        <form id="login-form" class="admin-form"><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="button">Sign in</button></form>
+        <p id="login-message" role="status"></p>
+      </section>
+    </div>
+    <div id="dashboard" hidden>
+      <p class="eyebrow">WISH RESTAURANTE & SUSHI</p><h1>Reservations & setup</h1>
+      <p id="admin-message" role="status"></p>
+      <section class="admin-card"><h2>Reservations</h2><p class="muted">Requests remain pending until the restaurant assigns seating and confirms them. Allergies and dietary requests are shown in each row.</p><div id="reservations" class="admin-scroll"></div></section>
+      <section class="admin-card"><h2>Table layout</h2><p class="muted">Configure your real layout. Tables with the same join group may be joined when each table is marked joinable. No sample tables are created by default.</p>
+        <form id="table-form" class="admin-form">
+          <label>Table name<input name="label" placeholder="A1" required maxlength="30"></label>
+          <label>Seats<input name="capacity" type="number" min="1" max="80" required></label>
+          <label>Location<select name="area"><option value="indoor">Indoor</option><option value="outdoor">Outdoor</option></select></label>
+          <label>Join group<input name="joinGroup" placeholder="A row"></label>
+          <label class="check-field"><input name="joinable" type="checkbox"> Can join</label>
+          <button class="button">Add table</button>
+        </form><div id="tables" class="admin-scroll"></div>
+      </section>
+      <section class="admin-card"><h2>Capacity, timing & opening hours</h2><form id="settings-form" class="admin-form">
+        <label>Maximum guests<input name="capacity" type="number" min="1" max="80" required></label>
+        <label>Booking duration (minutes)<input name="durationMin" type="number" min="30" max="360" required></label>
+        <label>Preparation time (minutes)<input name="prepMin" type="number" min="0" max="120" required></label>
+        <button class="button">Save settings</button>
+      </form><div id="hours-editor"></div></section>
+      <section class="admin-card"><h2>Menu editor</h2><p class="muted">Only add menu details and images approved by the restaurant. Prices are managed in EUR.</p>
+        <form id="category-form" class="admin-form"><label>New category<input name="name" required maxlength="80"></label><button class="button">Add category</button></form>
+        <form id="menu-form" class="admin-form menu-admin-form">
+          <label>Category<select name="categoryId" required></select></label>
+          <label>Dish or drink name<input name="name" required maxlength="120"></label>
+          <label>Price (€)<input name="price" type="number" min="0" step="0.01" placeholder="Leave blank if unknown"></label>
+          <label class="wide">Description<input name="description" maxlength="500"></label>
+          <label class="wide">Ingredients<input name="ingredients" maxlength="500"></label>
+          <label class="wide">Allergens<input name="allergens" maxlength="300"></label>
+          <label>Portion<input name="portion" maxlength="100"></label>
+          <label>Pieces<input name="pieces" type="number" min="1" max="100"></label>
+          <label class="wide">Approved photo URL<input name="photoUrl" type="url" placeholder="https://…"></label>
+          <button class="button" type="submit">Add menu item</button>
+        </form>
+        <div id="menu-items" class="admin-scroll"></div>
+      </section>
+      <section class="admin-card"><h2>Email delivery</h2><p class="muted">Notifications require RESEND_API_KEY and EMAIL_FROM. Set RESTAURANT_NOTIFY_EMAIL to receive manager notifications. Delivery status is recorded here.</p><div id="notifications" class="admin-scroll"></div></section>
+      <button id="logout" class="button">Sign out</button>
+    </div>
+  </main>
+</body>
+</html>
