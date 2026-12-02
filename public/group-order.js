@@ -1,4 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const isGitHubPages = location.hostname.endsWith(".github.io");
+const appBasePath = isGitHubPages ? `/${location.pathname.split("/").filter(Boolean)[0] || ""}` : "";
+const apiUrl = (path) => `${appBasePath}${path}`;
 const form = document.querySelector("#guest-order-form");
 const intro = document.querySelector("#group-order-intro");
 const menu = document.querySelector("#guest-menu");
@@ -12,7 +15,11 @@ const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character
 const price = (cents) => new Intl.NumberFormat("en-PT", { style: "currency", currency: "EUR" }).format(cents / 100);
 
 async function loadGroupOrder() {
-  const response = await fetch(`/api/shared-orders/info?token=${encodeURIComponent(token)}`);
+  if (isGitHubPages) {
+    intro.textContent = "Shared food selection is available on the live booking server, not this static GitHub Pages preview.";
+    return;
+  }
+  const response = await fetch(apiUrl(`/api/shared-orders/info?token=${encodeURIComponent(token)}`));
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "This group ordering link is unavailable.");
   const deadline = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" })
@@ -62,7 +69,7 @@ form.addEventListener("submit", async (event) => {
     return;
   }
   try {
-    const response = await fetch("/api/shared-orders/guest", {
+    const response = await fetch(apiUrl("/api/shared-orders/guest"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({

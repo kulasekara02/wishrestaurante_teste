@@ -12,6 +12,9 @@ const bookingSummary = document.querySelector("#booking-summary");
 const selectionQuantities = new Map();
 const selectionInstructions = new Map();
 let menuItems = [];
+const isGitHubPages = location.hostname.endsWith(".github.io");
+const appBasePath = isGitHubPages ? `/${location.pathname.split("/").filter(Boolean)[0] || ""}` : "";
+const apiUrl = (path) => `${appBasePath}${path}`;
 
 const ptTranslations = {
   "Our story": "A nossa história",
@@ -204,7 +207,7 @@ async function loadAvailability() {
     area: seating.area, oneTable: String(seating.oneTable),
   });
   try {
-    const response = await fetch(`/api/availability?${params}`);
+    const response = await fetch(apiUrl(`/api/availability?${params}`));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not check availability.");
     timeSelect.innerHTML = "";
@@ -327,8 +330,12 @@ function updateBookingSummary() {
 }
 
 async function loadMenu() {
+  if (isGitHubPages) {
+    renderMenu([]);
+    return;
+  }
   try {
-    const response = await fetch("/api/menu");
+    const response = await fetch(apiUrl("/api/menu"));
     const result = await response.json();
     menuItems = result.menu || [];
     renderMenu(menuItems);
@@ -338,8 +345,9 @@ async function loadMenu() {
 }
 
 async function loadOpeningHours() {
+  if (isGitHubPages) return;
   try {
-    const response = await fetch("/api/config");
+    const response = await fetch(apiUrl("/api/config"));
     const { openingHours } = await response.json();
     const entries = Object.entries(openingHours);
     const dayLabels = entries.map(([day]) => day.charAt(0).toUpperCase() + day.slice(1));
@@ -404,7 +412,7 @@ form.addEventListener("submit", async (event) => {
     payload.tableIds = availableArrangements[Number(arrangementSelect.value) || 0].tableIds;
   }
   try {
-    const response = await fetch("/api/bookings", {
+    const response = await fetch(apiUrl("/api/bookings"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
@@ -440,6 +448,16 @@ form.addEventListener("submit", async (event) => {
     feedback.textContent = error.message;
   }
 });
+
+if (isGitHubPages) {
+  const notice = document.createElement("p");
+  notice.className = "availability-note pages-preview-note";
+  notice.textContent = "This is a static GitHub Pages preview. Live table availability and reservations run on the restaurant's booking server and are not enabled on this preview. Please call +351 912 375 313 to book.";
+  availabilityNote.replaceWith(notice);
+  form.querySelectorAll("input, select, textarea, button").forEach((control) => { control.disabled = true; });
+  notice.setAttribute("role", "status");
+  preorderContainer.innerHTML = '<p class="muted">Pre-orders are available on the live booking site after the restaurant connects its approved menu.</p>';
+}
 
 loadMenu();
 loadOpeningHours();

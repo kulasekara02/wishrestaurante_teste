@@ -4,6 +4,9 @@ const loginMessage = document.querySelector("#login-message");
 const adminMessage = document.querySelector("#admin-message");
 let data;
 let editingItemId = null;
+const isGitHubPages = location.hostname.endsWith(".github.io");
+const appBasePath = isGitHubPages ? `/${location.pathname.split("/").filter(Boolean)[0] || ""}` : "";
+const apiUrl = (path) => `${appBasePath}${path}`;
 
 const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -12,7 +15,7 @@ const price = (cents) => (cents == null ? "" : (cents / 100).toFixed(2));
 const prettyStatus = (status) => status.replaceAll("_", " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 
 async function api(url, options = {}) {
-  const response = await fetch(url, {
+  const response = await fetch(apiUrl(url), {
     ...options,
     headers: { ...(options.body ? { "content-type": "application/json" } : {}), ...options.headers },
   });
@@ -153,6 +156,13 @@ document.querySelector("#login-form").addEventListener("submit", async (event) =
     loginMessage.textContent = error.message;
   }
 });
+
+if (isGitHubPages) {
+  const loginForm = document.querySelector("#login-form");
+  loginForm.querySelectorAll("input, button").forEach((control) => { control.disabled = true; });
+  document.querySelector("#login-message").textContent =
+    "The admin panel is only available on the live Node.js booking server; GitHub Pages is a static preview.";
+}
 
 document.querySelector("#logout").addEventListener("click", async () => {
   await api("/api/admin/logout", { method: "POST" });

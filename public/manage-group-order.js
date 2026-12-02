@@ -1,4 +1,7 @@
 const token = new URLSearchParams(location.search).get("token") || "";
+const isGitHubPages = location.hostname.endsWith(".github.io");
+const appBasePath = isGitHubPages ? `/${location.pathname.split("/").filter(Boolean)[0] || ""}` : "";
+const apiUrl = (path) => `${appBasePath}${path}`;
 const summaryElement = document.querySelector("#manager-summary");
 const messageElement = document.querySelector("#manager-message");
 const closeButton = document.querySelector("#submit-order");
@@ -9,7 +12,11 @@ const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character
 const price = (cents) => new Intl.NumberFormat("en-PT", { style: "currency", currency: "EUR" }).format(cents / 100);
 
 async function loadSummary() {
-  const response = await fetch(`/api/shared-orders/summary?token=${encodeURIComponent(token)}`);
+  if (isGitHubPages) {
+    messageElement.textContent = "Shared food order management is available on the live booking server, not this static GitHub Pages preview.";
+    return;
+  }
+  const response = await fetch(apiUrl(`/api/shared-orders/summary?token=${encodeURIComponent(token)}`));
   const result = await response.json();
   if (!response.ok) throw new Error(result.error || "This group order link is unavailable.");
   messageElement.textContent = `Reservation ${result.reference} · ${result.date} at ${result.time} · deadline ${new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeStyle: "short" }).format(new Date(result.deadline))}`;
@@ -28,7 +35,7 @@ async function loadSummary() {
 closeButton.addEventListener("click", async () => {
   closeButton.disabled = true;
   try {
-    const response = await fetch("/api/shared-orders/close", {
+    const response = await fetch(apiUrl("/api/shared-orders/close"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ token }),
