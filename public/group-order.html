@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a21"><meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css"><script src="/group-order.js" defer></script>
+  <title>Choose your food — Wish</title>
+</head>
+<body class="admin-page">
+  <header class="admin-header"><a class="wordmark" href="/"><span class="wordmark-main">WISH</span><span class="wordmark-sub">RESTAURANTE & SUSHI</span></a><a href="/" class="text-link">Wish home</a></header>
+  <main class="admin-wrap">
+    <p class="eyebrow">A MEAL TO SHARE</p><h1>Choose your food.</h1>
+    <p id="group-order-intro" class="muted">Loading your group reservation…</p>
+    <form id="guest-order-form" class="admin-card" hidden>
+      <h2>Your selections</h2>
+      <div id="guest-menu"></div>
+      <p id="guest-order-total" class="order-total"></p>
+      <div class="admin-form group-guest-details">
+        <label>Your name<input name="guestName" required maxlength="120" autocomplete="name"></label>
+        <label>Email address<input name="guestEmail" type="email" required maxlength="254" autocomplete="email"></label>
+      </div>
+      <div class="admin-form group-guest-details">
+        <label>Allergies<textarea name="allergies" rows="2" maxlength="1000"></textarea></label>
+        <label>Dietary needs<textarea name="dietaryRequirements" rows="2" maxlength="1000"></textarea></label>
+      </div>
+      <p class="privacy-note">Your email is used only to prevent duplicate food submissions for this booking. Please tell the restaurant about allergies so its team can follow up; menu information is not a guarantee that a dish is allergen-free.</p>
+      <button class="button" type="submit">Save my food choices</button>
+      <p id="guest-order-message" role="status"></p>
+    </form>
+  </main>
+</body>
+</html>

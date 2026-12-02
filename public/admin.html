@@ -21,7 +21,9 @@
     <div id="dashboard" hidden>
       <p class="eyebrow">WISH RESTAURANTE & SUSHI</p><h1>Reservations & setup</h1>
       <p id="admin-message" role="status"></p>
-      <section class="admin-card"><h2>Reservations</h2><p class="muted">Requests remain pending until the restaurant assigns seating and confirms them. Allergies and dietary requests are shown in each row.</p><div id="reservations" class="admin-scroll"></div></section>
+      <section class="admin-card"><h2>Reservations</h2><p class="muted">Requests remain pending until the restaurant assigns seating and confirms them. Allergies and dietary requests are shown in each row.</p>
+        <div class="calendar-filter"><label>Calendar day<input id="calendar-date" type="date"></label><div id="calendar-view"></div></div>
+        <div id="reservations" class="admin-scroll"></div></section>
       <section class="admin-card"><h2>Table layout</h2><p class="muted">Configure your real layout. Tables with the same join group may be joined when each table is marked joinable. No sample tables are created by default.</p>
         <form id="table-form" class="admin-form">
           <label>Table name<input name="label" placeholder="A1" required maxlength="30"></label>
@@ -36,6 +38,7 @@
         <label>Maximum guests<input name="capacity" type="number" min="1" max="80" required></label>
         <label>Booking duration (minutes)<input name="durationMin" type="number" min="30" max="360" required></label>
         <label>Preparation time (minutes)<input name="prepMin" type="number" min="0" max="120" required></label>
+        <label>Food-order deadline (hours before booking)<input name="preorderDeadlineHours" type="number" min="1" max="168" required></label>
         <button class="button">Save settings</button>
       </form><div id="hours-editor"></div></section>
       <section class="admin-card"><h2>Menu editor</h2><p class="muted">Only add menu details and images approved by the restaurant. Prices are managed in EUR.</p>

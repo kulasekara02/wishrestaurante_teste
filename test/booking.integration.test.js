@@ -98,4 +98,71 @@ test("customer booking, admin seating, menu pricing, and capacity conflict work 
     method: "PATCH", headers: adminHeaders, body: JSON.stringify({ status: "CONFIRMED", tableIds: [tableId] }),
   });
   assert.equal(confirmed.status, 200);
+  const undersizedTable = await fetch(`${base}/api/admin/tables/${tableId}`, {
+    method: "PUT", headers: adminHeaders,
+    body: JSON.stringify({ label: "A1", capacity: 3, area: "indoor", joinGroup: "A", joinable: true }),
+  });
+  assert.equal(undersizedTable.status, 409);
+  const undersizedRestaurant = await fetch(`${base}/api/admin/settings`, {
+    method: "PUT", headers: adminHeaders, body: JSON.stringify({ capacity: 3 }),
+  });
+  assert.equal(undersizedRestaurant.status, 409);
+
+  const sharedBookingResponse = await fetch(`${base}/api/bookings`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      customerName: "Group Host", email: "host@example.com", phone: "+351911111111",
+      date, service: "lunch", time: "12:00", guests: 2, seatingArea: "indoor",
+      orderMode: "shared", groupName: "Test Celebration",
+    }),
+  });
+  assert.equal(sharedBookingResponse.status, 201);
+  const sharedBooking = await sharedBookingResponse.json();
+  const guestToken = new URL(sharedBooking.sharedOrder.shareUrl, base).searchParams.get("token");
+  const ownerToken = new URL(sharedBooking.sharedOrder.manageUrl, base).searchParams.get("token");
+
+  const guestPage = await fetch(`${base}/api/shared-orders/info?token=${guestToken}`);
+  assert.equal(guestPage.status, 200);
+  assert.equal((await guestPage.json()).menu[0].name, "Approved sushi set");
+  const guestSelection = {
+    token: guestToken,
+    guestName: "Guest One",
+    guestEmail: "guest-one@example.com",
+    allergies: "Peanuts",
+    dietaryRequirements: "Vegetarian",
+    order: [{ menuItemId: itemId, quantity: 1 }],
+  };
+  const guestSubmitted = await fetch(`${base}/api/shared-orders/guest`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(guestSelection),
+  });
+  assert.equal(guestSubmitted.status, 201);
+  const duplicateGuest = await fetch(`${base}/api/shared-orders/guest`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(guestSelection),
+  });
+  assert.equal(duplicateGuest.status, 409);
+  const secondGuest = await fetch(`${base}/api/shared-orders/guest`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...guestSelection, guestName: "Guest Two", guestEmail: "guest-two@example.com" }),
+  });
+  assert.equal(secondGuest.status, 201);
+  const excessGuest = await fetch(`${base}/api/shared-orders/guest`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...guestSelection, guestName: "Guest Three", guestEmail: "guest-three@example.com" }),
+  });
+  assert.equal(excessGuest.status, 409);
+
+  const ownerSummary = await fetch(`${base}/api/shared-orders/summary?token=${ownerToken}`);
+  const summary = await ownerSummary.json();
+  assert.equal(summary.guests.length, 2);
+  assert.equal(summary.guests[0].allergies, "Peanuts");
+  assert.equal(summary.totalCents, 6400);
+  const closed = await fetch(`${base}/api/shared-orders/close`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: ownerToken }),
+  });
+  assert.equal((await closed.json()).submitted, true);
+  const afterClose = await fetch(`${base}/api/shared-orders/guest`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(guestSelection),
+  });
+  assert.equal(afterClose.status, 409);
 });

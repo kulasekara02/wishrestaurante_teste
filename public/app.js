@@ -395,6 +395,7 @@ form.addEventListener("submit", async (event) => {
     allergies: data.get("allergies"),
     dietaryRequirements: data.get("dietaryRequirements"),
     specialRequests: data.get("specialRequests"),
+    orderMode: data.get("orderMode"),
     order: [...selectionQuantities].map(([menuItemId, quantity]) => ({
       menuItemId, quantity, instructions: selectionInstructions.get(menuItemId) || "",
     })),
@@ -412,6 +413,20 @@ form.addEventListener("submit", async (event) => {
     if (!response.ok) throw new Error(result.error || "The reservation request could not be sent.");
     feedback.className = "booking-feedback success";
     feedback.textContent = `${result.message} Your reference is ${result.reference}. Please keep it for your records.`;
+    if (result.sharedOrder) {
+      feedback.append(document.createElement("br"));
+      const share = document.createElement("a");
+      share.href = result.sharedOrder.shareUrl;
+      share.textContent = "Share the guest food selection link";
+      share.target = "_blank";
+      share.rel = "noreferrer";
+      const manage = document.createElement("a");
+      manage.href = result.sharedOrder.manageUrl;
+      manage.textContent = "Open your group order summary";
+      manage.target = "_blank";
+      manage.rel = "noreferrer";
+      feedback.append(share, document.createTextNode(" · "), manage);
+    }
     form.reset();
     form.elements.date.min = new Date().toISOString().slice(0, 10);
     for (const input of preorderContainer.querySelectorAll("input[type=number]")) input.value = "0";

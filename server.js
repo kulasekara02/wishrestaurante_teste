@@ -162,10 +162,68 @@ function safeEmail(value) {
   return typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function hashCapability(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function getSharedOrderByToken(token, column) {
+  if (!token || !["share_token_hash", "owner_token_hash"].includes(column)) return null;
+  return db.prepare(`SELECT s.*, b.reference, b.booking_date, b.booking_time, b.guests, b.id AS booking_id
+    FROM shared_orders s JOIN bookings b ON b.id = s.booking_id WHERE s.${column} = ?`)
+    .get(hashCapability(token));
+}
+
+function getSharedOrderSummary(sharedOrder) {
+  const guests = db.prepare(`SELECT id, guest_name, allergies, dietary_requirements, submitted_at FROM shared_order_guests
+    WHERE shared_order_id = ? ORDER BY submitted_at`).all(sharedOrder.id);
+  const items = db.prepare(`SELECT i.item_name, i.unit_price_cents, i.quantity, i.instructions, g.guest_name
+    FROM shared_order_items i JOIN shared_order_guests g ON g.id = i.guest_order_id
+    WHERE g.shared_order_id = ? ORDER BY g.submitted_at, g.guest_name`).all(sharedOrder.id);
+  return {
+    reference: sharedOrder.reference,
+    date: sharedOrder.booking_date,
+    time: sharedOrder.booking_time,
+    guestsExpected: sharedOrder.guests,
+    deadline: sharedOrder.deadline,
+    closed: Boolean(sharedOrder.closed_at),
+    submitted: Boolean(sharedOrder.submitted_at),
+    guests: guests.map(({ guest_name, allergies, dietary_requirements, submitted_at }) => ({
+      name: guest_name, allergies, dietaryRequirements: dietary_requirements, submittedAt: submitted_at,
+    })),
+    items,
+    totalCents: items.reduce((total, item) => total + item.unit_price_cents * item.quantity, 0),
+  };
+}
+
+function preorderDeadline(date, time) {
+  const bookingDate = new Date(`${date}T${time}:00`);
+  const configuredHours = getSetting("preorderDeadlineHours");
+  return new Date(bookingDate.getTime() - configuredHours * 60 * 60 * 1000).toISOString();
+}
+
 function validTime(value) {
   if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return false;
   const [hours, minutes] = value.split(":").map(Number);
   return hours <= 23 && minutes <= 59;
+}
+
+function exceedsCapacity(bookings, capacity) {
+  const dates = new Set(bookings.filter((booking) => ACTIVE_STATUSES.has(booking.status)).map((booking) => booking.date));
+  for (const date of dates) {
+    const dayBookings = bookings.filter((booking) => booking.date === date && ACTIVE_STATUSES.has(booking.status));
+    const checkpoints = new Set(dayBookings.flatMap((booking) => {
+      const start = toMinutes(booking.time);
+      return [start, start + booking.duration_min + booking.prep_min];
+    }));
+    for (const point of checkpoints) {
+      const guestsAtTime = dayBookings.filter((booking) => {
+        const start = toMinutes(booking.time);
+        return start <= point && start + booking.duration_min + booking.prep_min > point;
+      }).reduce((total, booking) => total + booking.guests, 0);
+      if (guestsAtTime > capacity) return true;
+    }
+  }
+  return false;
 }
 
 function isUniqueConstraint(error) {
@@ -183,6 +241,9 @@ function normalizeBooking(input) {
     return "Guest count must be between 1 and 80.";
   }
   if (!["lunch", "dinner"].includes(input.service)) return "Please choose lunch or dinner.";
+  if (input.orderMode !== undefined && !["organizer", "shared"].includes(input.orderMode)) {
+    return "Choose one organiser order or shared guest ordering.";
+  }
   if (!["any", "indoor", "outdoor"].includes(input.seatingArea || "any")) {
     return "Please choose a valid seating preference.";
   }
@@ -211,7 +272,13 @@ function normalizeBooking(input) {
 function bookingSummary(booking) {
   const items = db.prepare("SELECT item_name, unit_price_cents, quantity, instructions FROM booking_items WHERE booking_id = ?")
     .all(booking.id);
-  return { ...booking, items };
+  const sharedOrder = db.prepare("SELECT * FROM shared_orders WHERE booking_id = ?").get(booking.id);
+  return {
+    ...booking,
+    items,
+    subtotal_cents: items.reduce((total, item) => total + item.unit_price_cents * item.quantity, 0),
+    shared_order: sharedOrder ? getSharedOrderSummary({ ...sharedOrder, reference: booking.reference, booking_id: booking.id, booking_date: booking.booking_date, booking_time: booking.booking_time, guests: booking.guests }) : null,
+  };
 }
 
 async function notifyBooking(booking) {
@@ -233,7 +300,7 @@ async function notifyBooking(booking) {
 
     const subject = `Wish reservation request ${booking.reference}`;
     const text = recipient.type === "customer_booking_request"
-      ? `Hello ${booking.customer_name},\n\nWe have received your reservation request for ${booking.booking_date} at ${booking.booking_time} for ${booking.guests} guest(s). It is pending confirmation by the restaurant. Your reference is ${booking.reference}.\n\nWish Restaurante & Sushi`
+      ? `Hello ${booking.customer_name},\n\nWe have received your reservation request for ${booking.booking_date} at ${booking.booking_time} for ${booking.guests} guest(s). It is pending confirmation by the restaurant. Your reference is ${booking.reference}.${booking.sharedOrder ? `\n\nInvite guests to choose their food: ${booking.sharedOrder.shareUrl}\nManage and submit the group order: ${booking.sharedOrder.manageUrl}` : ""}\n\nWish Restaurante & Sushi`
       : `New reservation request ${booking.reference}: ${booking.customer_name}, ${booking.guests} guest(s), ${booking.booking_date} at ${booking.booking_time}. Status: pending confirmation.`;
     try {
       const result = await fetch("https://api.resend.com/emails", {
@@ -298,6 +365,44 @@ async function notifyBookingStatus(bookingId, status) {
   }
 }
 
+async function notifyGroupOrder(sharedOrderId) {
+  const sharedOrder = db.prepare(`SELECT s.*, b.reference, b.booking_date, b.booking_time, b.guests, b.id AS booking_id
+    FROM shared_orders s JOIN bookings b ON b.id = s.booking_id WHERE s.id = ?`).get(sharedOrderId);
+  if (!sharedOrder) return;
+  const recipient = process.env.RESTAURANT_NOTIFY_EMAIL || "";
+  const configured = Boolean(recipient && process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  const queueId = crypto.randomUUID();
+  db.prepare(`INSERT INTO notification_queue
+    (id, booking_id, recipient, notification_type, delivery_status, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(queueId, sharedOrder.booking_id, recipient, "restaurant_group_order_submitted",
+      configured ? "queued" : "not_configured", new Date().toISOString());
+  if (!configured) return;
+
+  const summary = getSharedOrderSummary(sharedOrder);
+  const lines = summary.items.map((item) =>
+    `${item.quantity} x ${item.item_name} — ${item.guest_name} (${(item.unit_price_cents * item.quantity / 100).toFixed(2)} EUR)`);
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM,
+        to: recipient,
+        subject: `Wish group pre-order submitted — ${sharedOrder.reference}`,
+        text: `Group food selections are closed and submitted for review.\nReservation ${sharedOrder.reference}: ${sharedOrder.booking_date} at ${sharedOrder.booking_time}, ${sharedOrder.guests} guests.\n\n${lines.join("\n")}\n\nPre-order total: ${(summary.totalCents / 100).toFixed(2)} EUR`,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    db.prepare("UPDATE notification_queue SET delivery_status = ? WHERE id = ?")
+      .run(response.ok ? "sent" : `failed_${response.status}`, queueId);
+    if (!response.ok) console.error(`Group-order email failed for ${sharedOrder.reference}: HTTP ${response.status}`);
+  } catch (error) {
+    db.prepare("UPDATE notification_queue SET delivery_status = 'failed' WHERE id = ?").run(queueId);
+    console.error(`Group-order email failed for ${sharedOrder.reference}: ${error.message}`);
+  }
+}
+
 function prettyStatus(status) {
   return status.replaceAll("_", " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
 }
@@ -322,6 +427,114 @@ async function handleApi(request, response, url) {
   }
   if (pathname === "/api/menu" && method === "GET") {
     return json(response, 200, { menu: getMenu().filter((item) => item.id && item.available) });
+  }
+  if (pathname === "/api/shared-orders/info" && method === "GET") {
+    const sharedOrder = getSharedOrderByToken(url.searchParams.get("token"), "share_token_hash");
+    if (!sharedOrder) return json(response, 404, { error: "This group ordering link is not valid." });
+    const summary = getSharedOrderSummary(sharedOrder);
+    return json(response, 200, {
+      reference: summary.reference,
+      date: summary.date,
+      time: summary.time,
+      guestsExpected: summary.guestsExpected,
+      deadline: summary.deadline,
+      closed: summary.closed,
+      completed: summary.guests.length,
+      menu: getMenu().filter((item) => item.id && item.available && item.price_cents !== null),
+    });
+  }
+  if (pathname === "/api/shared-orders/summary" && method === "GET") {
+    const sharedOrder = getSharedOrderByToken(url.searchParams.get("token"), "owner_token_hash");
+    if (!sharedOrder) return json(response, 404, { error: "This group order management link is not valid." });
+    return json(response, 200, getSharedOrderSummary(sharedOrder));
+  }
+  if (pathname === "/api/shared-orders/guest" && method === "POST") {
+    const input = await readBody(request);
+    const sharedOrder = getSharedOrderByToken(input.token, "share_token_hash");
+    if (!sharedOrder) return json(response, 404, { error: "This group ordering link is not valid." });
+    if (sharedOrder.closed_at) return json(response, 409, { error: "The organiser has closed group food selections." });
+    if (new Date(sharedOrder.deadline).getTime() <= Date.now()) return json(response, 409, { error: "The deadline for group food selections has passed." });
+    if (typeof input.guestName !== "string" || !input.guestName.trim() || input.guestName.length > 120 ||
+      !safeEmail(input.guestEmail) || input.guestEmail.length > 254 ||
+      (typeof input.allergies === "string" && input.allergies.length > 1000) ||
+      (typeof input.dietaryRequirements === "string" && input.dietaryRequirements.length > 1000) ||
+      !Array.isArray(input.order) || !input.order.length || input.order.length > 50) {
+      return json(response, 400, { error: "Enter your name, a valid email address, and at least one menu choice." });
+    }
+
+    const selectedItems = [];
+    for (const selection of input.order) {
+      if (!selection || typeof selection.menuItemId !== "string" ||
+        !Number.isInteger(selection.quantity) || selection.quantity < 1 || selection.quantity > 100 ||
+        (typeof selection.instructions === "string" && selection.instructions.length > 500)) {
+        return json(response, 400, { error: "One of your food selections is invalid." });
+      }
+      const item = db.prepare("SELECT id, name, price_cents FROM menu_items WHERE id = ? AND available = 1")
+        .get(selection.menuItemId);
+      if (!item || item.price_cents === null) return json(response, 409, { error: "A selected menu item is unavailable for pre-order." });
+      selectedItems.push({ ...selection, name: item.name, priceCents: item.price_cents });
+    }
+
+    const guestOrderId = crypto.randomUUID();
+    const submittedAt = new Date().toISOString();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const current = db.prepare("SELECT closed_at, deadline FROM shared_orders WHERE id = ?").get(sharedOrder.id);
+      if (!current || current.closed_at || new Date(current.deadline).getTime() <= Date.now()) {
+        throw Object.assign(new Error("Group food selections are closed."), { conflict: true });
+      }
+      const completed = db.prepare("SELECT COUNT(*) AS count FROM shared_order_guests WHERE shared_order_id = ?")
+        .get(sharedOrder.id).count;
+      if (completed >= sharedOrder.guests) {
+        throw Object.assign(new Error("All guest food selections have already been submitted."), { conflict: true });
+      }
+      db.prepare(`INSERT INTO shared_order_guests
+        (id, shared_order_id, guest_name, guest_email, allergies, dietary_requirements, submitted_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(guestOrderId, sharedOrder.id, input.guestName.trim(), input.guestEmail.trim().toLowerCase(),
+          String(input.allergies || "").slice(0, 1000), String(input.dietaryRequirements || "").slice(0, 1000), submittedAt);
+      for (const item of selectedItems) {
+        db.prepare(`INSERT INTO shared_order_items
+          (id, guest_order_id, menu_item_id, item_name, unit_price_cents, quantity, instructions)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`)
+          .run(crypto.randomUUID(), guestOrderId, item.menuItemId, item.name, item.priceCents,
+            item.quantity, String(item.instructions || "").slice(0, 500));
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      if (error.conflict) return json(response, 409, { error: error.message });
+      if (isUniqueConstraint(error)) return json(response, 409, { error: "A food selection has already been submitted from this email address." });
+      throw error;
+    }
+    const completed = db.prepare("SELECT COUNT(*) AS count FROM shared_order_guests WHERE shared_order_id = ?")
+      .get(sharedOrder.id).count;
+    return json(response, 201, { message: "Your food selection has been saved.", completed, expected: sharedOrder.guests });
+  }
+  if (pathname === "/api/shared-orders/close" && method === "POST") {
+    const input = await readBody(request);
+    const sharedOrder = getSharedOrderByToken(input.token, "owner_token_hash");
+    if (!sharedOrder) return json(response, 404, { error: "This group order management link is not valid." });
+    if (sharedOrder.closed_at) return json(response, 200, getSharedOrderSummary(sharedOrder));
+    const now = new Date().toISOString();
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const current = db.prepare("SELECT closed_at, deadline FROM shared_orders WHERE id = ?").get(sharedOrder.id);
+      if (current.closed_at) {
+        db.exec("COMMIT");
+        return json(response, 200, getSharedOrderSummary(sharedOrder));
+      }
+      db.prepare("UPDATE shared_orders SET closed_at = ?, submitted_at = ? WHERE id = ?")
+        .run(now, now, sharedOrder.id);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      if (error.conflict) return json(response, 409, { error: error.message });
+      throw error;
+    }
+    await notifyGroupOrder(sharedOrder.id);
+    const updated = db.prepare("SELECT * FROM shared_orders WHERE id = ?").get(sharedOrder.id);
+    return json(response, 200, getSharedOrderSummary({ ...updated, reference: sharedOrder.reference, booking_id: sharedOrder.booking_id, booking_date: sharedOrder.booking_date, booking_time: sharedOrder.booking_time, guests: sharedOrder.guests }));
   }
   if (pathname === "/api/availability" && method === "GET") {
     const date = url.searchParams.get("date");
@@ -385,6 +598,12 @@ async function handleApi(request, response, url) {
     const id = crypto.randomUUID();
     const reference = `WISH-${new Date().getFullYear()}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
     const now = new Date().toISOString();
+    const sharedOrder = input.orderMode === "shared" ? {
+      id: crypto.randomUUID(),
+      shareToken: crypto.randomBytes(32).toString("hex"),
+      ownerToken: crypto.randomBytes(32).toString("hex"),
+      deadline: preorderDeadline(input.date, input.time),
+    } : null;
     const booking = {
       id,
       reference,
@@ -409,6 +628,10 @@ async function handleApi(request, response, url) {
       dietary_requirements: String(input.dietaryRequirements || "").slice(0, 1500),
       special_requests: String(input.specialRequests || "").slice(0, 1500),
       created_at: now,
+      sharedOrder: sharedOrder ? {
+        shareUrl: `/group-order.html?token=${sharedOrder.shareToken}`,
+        manageUrl: `/manage-group-order.html?token=${sharedOrder.ownerToken}`,
+      } : null,
     };
 
     db.exec("BEGIN IMMEDIATE");
@@ -434,6 +657,13 @@ async function handleApi(request, response, url) {
       db.prepare(`INSERT INTO booking_status_history (id, booking_id, status, note, changed_at)
         VALUES (?, ?, ?, ?, ?)`)
         .run(crypto.randomUUID(), booking.id, booking.status, "Reservation request received", now);
+      if (sharedOrder) {
+        db.prepare(`INSERT INTO shared_orders
+          (id, booking_id, share_token_hash, owner_token_hash, deadline)
+          VALUES (?, ?, ?, ?, ?)`)
+          .run(sharedOrder.id, booking.id, hashCapability(sharedOrder.shareToken),
+            hashCapability(sharedOrder.ownerToken), sharedOrder.deadline);
+      }
       for (const selection of order) {
         db.prepare(`INSERT INTO booking_items (id, booking_id, menu_item_id, item_name, unit_price_cents, quantity, instructions)
           VALUES (?, ?, ?, ?, ?, ?, ?)`)
@@ -454,6 +684,7 @@ async function handleApi(request, response, url) {
       status: booking.status,
       message: "Your request is received and is pending confirmation from the restaurant.",
       booking: bookingSummary(booking),
+      sharedOrder: booking.sharedOrder,
     });
   }
 
@@ -492,6 +723,7 @@ async function handleApi(request, response, url) {
         capacity: getSetting("capacity"),
         durationMin: getSetting("durationMin"),
         prepMin: getSetting("prepMin"),
+        preorderDeadlineHours: getSetting("preorderDeadlineHours"),
         openingHours: getSetting("openingHours"),
       },
       notifications: db.prepare("SELECT * FROM notification_queue ORDER BY created_at DESC LIMIT 50").all(),
@@ -502,11 +734,18 @@ async function handleApi(request, response, url) {
     if (input.capacity !== undefined && (!Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 80)) {
       return json(response, 400, { error: "Capacity must be between 1 and 80." });
     }
+    if (input.capacity !== undefined && exceedsCapacity(getBookings(), input.capacity)) {
+      return json(response, 409, { error: "The capacity cannot be lowered below overlapping active reservations." });
+    }
     if (input.durationMin !== undefined && (!Number.isInteger(input.durationMin) || input.durationMin < 30 || input.durationMin > 360)) {
       return json(response, 400, { error: "Booking duration must be from 30 to 360 minutes." });
     }
     if (input.prepMin !== undefined && (!Number.isInteger(input.prepMin) || input.prepMin < 0 || input.prepMin > 120)) {
       return json(response, 400, { error: "Preparation time must be from 0 to 120 minutes." });
+    }
+    if (input.preorderDeadlineHours !== undefined &&
+      (!Number.isInteger(input.preorderDeadlineHours) || input.preorderDeadlineHours < 1 || input.preorderDeadlineHours > 168)) {
+      return json(response, 400, { error: "The food selection deadline must be from 1 to 168 hours before the booking." });
     }
     if (input.openingHours !== undefined) {
       const days = Object.keys(getSetting("openingHours"));
@@ -520,7 +759,7 @@ async function handleApi(request, response, url) {
         });
       })) return json(response, 400, { error: "Opening hours must include valid lunch and dinner ranges for all days." });
     }
-    for (const key of ["capacity", "durationMin", "prepMin", "openingHours"]) {
+    for (const key of ["capacity", "durationMin", "prepMin", "preorderDeadlineHours", "openingHours"]) {
       if (input[key] !== undefined) setSetting(key, input[key]);
     }
     return json(response, 200, { ok: true });
@@ -559,6 +798,31 @@ async function handleApi(request, response, url) {
       !Number.isInteger(input.capacity) || input.capacity < 1 || input.capacity > 80 ||
       !["indoor", "outdoor"].includes(input.area)) {
       return json(response, 400, { error: "Enter a table name, a capacity from 1 to 80, and an indoor/outdoor location." });
+    }
+    const existing = getTables().find((table) => table.id === tableMatch[1]);
+    if (!existing) return json(response, 404, { error: "Table not found." });
+    const updatedTable = {
+      ...existing,
+      label: input.label.trim().slice(0, 30),
+      capacity: input.capacity,
+      area: input.area,
+      join_group: input.joinGroup?.trim().slice(0, 30) || null,
+      joinable: Boolean(input.joinable),
+      enabled: input.enabled !== false,
+    };
+    for (const booking of getBookings().filter((item) =>
+      ACTIVE_STATUSES.has(item.status) && item.table_ids.includes(existing.id))) {
+      const validArrangements = findTableArrangements(
+        getTables().map((table) => table.id === existing.id ? updatedTable : table),
+        booking.guests,
+        new Set(),
+        { area: booking.seating_area, oneTable: Boolean(booking.one_table) },
+      );
+      if (!updatedTable.enabled || !validArrangements.some((arrangement) =>
+        arrangement.tableIds.length === booking.table_ids.length &&
+        arrangement.tableIds.every((id) => booking.table_ids.includes(id)))) {
+        return json(response, 409, { error: "This change would make an active reservation's table arrangement invalid." });
+      }
     }
     try {
       db.prepare(`UPDATE restaurant_tables SET label = ?, capacity = ?, area = ?, join_group = ?,
@@ -650,6 +914,18 @@ async function handleApi(request, response, url) {
       VALUES (?, ?, ?, ?, ?)`)
       .run(crypto.randomUUID(), booking.id, input.status, String(input.note || "").slice(0, 500), new Date().toISOString());
     if (booking.status !== input.status) await notifyBookingStatus(booking.id, input.status);
+    return json(response, 200, { ok: true });
+  }
+  const sharedOrderMatch = pathname.match(/^\/api\/admin\/shared-orders\/([0-9a-f-]+)\/submit$/i);
+  if (sharedOrderMatch && method === "POST") {
+    const sharedOrder = db.prepare("SELECT id, closed_at FROM shared_orders WHERE booking_id = ?").get(sharedOrderMatch[1]);
+    if (!sharedOrder) return json(response, 404, { error: "No shared food order exists for this booking." });
+    if (!sharedOrder.closed_at) {
+      const now = new Date().toISOString();
+      db.prepare("UPDATE shared_orders SET closed_at = ?, submitted_at = ? WHERE id = ?")
+        .run(now, now, sharedOrder.id);
+      await notifyGroupOrder(sharedOrder.id);
+    }
     return json(response, 200, { ok: true });
   }
   return json(response, 404, { error: "Not found." });

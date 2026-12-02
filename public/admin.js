@@ -29,6 +29,12 @@ function message(text, isError = false) {
 function renderReservations() {
   const rows = [...data.bookings].sort((a, b) =>
     `${a.booking_date}T${a.booking_time}`.localeCompare(`${b.booking_date}T${b.booking_time}`));
+  const calendarDate = document.querySelector("#calendar-date");
+  if (!calendarDate.value) calendarDate.value = new Date().toISOString().slice(0, 10);
+  const dateBookings = rows.filter((booking) => booking.booking_date === calendarDate.value);
+  document.querySelector("#calendar-view").innerHTML = dateBookings.length
+    ? `<div class="calendar-list">${dateBookings.map((booking) => `<div><strong>${escapeHTML(booking.booking_time)}</strong> · ${escapeHTML(booking.guests)} guests · ${escapeHTML(booking.customer_name)} · ${escapeHTML(prettyStatus(booking.status))}</div>`).join("")}</div>`
+    : '<p class="muted">No bookings for this date.</p>';
   const active = new Set(["REQUEST_RECEIVED", "PENDING_CONFIRMATION", "CONFIRMED", "MODIFIED"]);
   const slotTotals = new Map();
   for (const booking of rows.filter((item) => active.has(item.status))) {
@@ -46,7 +52,8 @@ function renderReservations() {
     <th>Date / time</th><th>Guests</th><th>Customer & requests</th><th>Pre-order</th><th>Seating</th><th>Status</th><th>Update</th>
     </tr></thead><tbody>${rows.map((booking) => {
     const assigned = booking.table_ids || [];
-    const order = booking.items.map((item) => `${item.quantity} × ${escapeHTML(item.item_name)} (€${price(item.unit_price_cents)})`).join("<br>");
+    const order = booking.items.map((item) => `${item.quantity} × ${escapeHTML(item.item_name)} (€${price(item.unit_price_cents)})${item.instructions ? ` — ${escapeHTML(item.instructions)}` : ""}`).join("<br>");
+    const sharedOrder = booking.shared_order;
     return `<tr>
       <td>${escapeHTML(booking.booking_date)}<br>${escapeHTML(booking.booking_time)}<br><small>${escapeHTML(booking.reference)}</small></td>
       <td>${escapeHTML(booking.guests)}</td>
@@ -58,7 +65,8 @@ function renderReservations() {
         ${booking.dietary_requirements ? `<br><strong>Dietary:</strong> ${escapeHTML(booking.dietary_requirements)}` : ""}
         ${booking.seating_request ? `<br><strong>Seating:</strong> ${escapeHTML(booking.seating_request)}` : ""}
         ${booking.special_requests ? `<br><strong>Notes:</strong> ${escapeHTML(booking.special_requests)}` : ""}
-      </td><td>${order || "—"}</td>
+      </td><td>${order || "—"}${sharedOrder ? `<br><strong>Shared food order:</strong> ${sharedOrder.guests.length} / ${sharedOrder.guestsExpected} guests · ${sharedOrder.submitted ? "Submitted" : sharedOrder.closed ? "Closed" : "Open"}<br>Total ${`€${price(sharedOrder.totalCents)}`}<br>${sharedOrder.guests.map((guest) => `${escapeHTML(guest.name)}${guest.allergies ? ` · Allergies: ${escapeHTML(guest.allergies)}` : ""}${guest.dietaryRequirements ? ` · Dietary: ${escapeHTML(guest.dietaryRequirements)}` : ""}`).join("<br>")}<br>${sharedOrder.items.map((item) => `${escapeHTML(item.quantity)} × ${escapeHTML(item.item_name)} (${escapeHTML(item.guest_name)})`).join("<br>")}
+        ${!sharedOrder.submitted ? `<br><button class="admin-action" data-submit-shared="${escapeHTML(booking.id)}">Close & submit food order</button>` : ""}` : ""}</td>
       <td><select multiple data-tables="${escapeHTML(booking.id)}" aria-label="Table assignment for ${escapeHTML(booking.reference)}" size="3">
         ${data.tables.filter((table) => table.enabled).map((table) => `<option value="${escapeHTML(table.id)}" ${assigned.includes(table.id) ? "selected" : ""}>${escapeHTML(table.label)} · ${escapeHTML(table.capacity)} seats</option>`).join("")}
       </select><br><small>Hold Ctrl/Cmd to select multiple tables.</small></td>
@@ -76,7 +84,9 @@ function renderTables() {
     document.querySelector("#tables").innerHTML = '<p class="muted">No restaurant tables configured. Add the real table layout above before confirming reservations.</p>';
     return;
   }
-  document.querySelector("#tables").innerHTML = `<table class="admin-table"><thead><tr><th>Table</th><th>Capacity</th><th>Area</th><th>Join group</th><th>Joinable</th><th>Enabled</th><th>Save</th></tr></thead><tbody>
+  document.querySelector("#tables").innerHTML = `<div class="table-layout-grid">${data.tables.map((table) =>
+    `<div class="table-layout-card ${table.enabled ? "" : "is-disabled"}"><strong>${escapeHTML(table.label)}</strong><span>${escapeHTML(table.capacity)} seats · ${escapeHTML(table.area)}</span><small>${table.joinable && table.join_group ? `Joins ${escapeHTML(table.join_group)}` : "Standalone"}</small></div>`).join("")}</div>
+    <table class="admin-table"><thead><tr><th>Table</th><th>Capacity</th><th>Area</th><th>Join group</th><th>Joinable</th><th>Enabled</th><th>Save</th></tr></thead><tbody>
     ${data.tables.map((table) => `<tr>
       <td><input data-table-label="${escapeHTML(table.id)}" value="${escapeHTML(table.label)}" maxlength="30" aria-label="Table name"></td>
       <td><input data-table-capacity="${escapeHTML(table.id)}" type="number" min="1" max="80" value="${escapeHTML(table.capacity)}" aria-label="Table capacity"></td>
@@ -94,6 +104,7 @@ function renderSettings() {
   form.elements.capacity.value = data.settings.capacity;
   form.elements.durationMin.value = data.settings.durationMin;
   form.elements.prepMin.value = data.settings.prepMin;
+  form.elements.preorderDeadlineHours.value = data.settings.preorderDeadlineHours;
   const dayLabels = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   document.querySelector("#hours-editor").innerHTML = `<h3>Arrival windows by day</h3><div class="hours-grid">${dayLabels.map((day) => `
     <div class="hours-day"><strong>${day}</strong><label>Lunch opens<input name="${day}-lunch-open" type="time" value="${escapeHTML(data.settings.openingHours[day].lunch.open)}"></label><label>Lunch closes<input name="${day}-lunch-close" type="time" value="${escapeHTML(data.settings.openingHours[day].lunch.close)}"></label><label>Dinner opens<input name="${day}-dinner-open" type="time" value="${escapeHTML(data.settings.openingHours[day].dinner.open)}"></label><label>Dinner closes<input name="${day}-dinner-close" type="time" value="${escapeHTML(data.settings.openingHours[day].dinner.close)}"></label></div>`).join("")}</div>`;
@@ -149,6 +160,7 @@ document.querySelector("#logout").addEventListener("click", async () => {
   loginPanel.hidden = false;
   document.querySelector("#login-form").reset();
 });
+document.querySelector("#calendar-date").addEventListener("change", renderReservations);
 
 document.querySelector("#table-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -179,7 +191,8 @@ document.querySelector("#settings-form").addEventListener("submit", async (event
   try {
     await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({
       capacity: Number(values.get("capacity")), durationMin: Number(values.get("durationMin")),
-      prepMin: Number(values.get("prepMin")), openingHours,
+      prepMin: Number(values.get("prepMin")),
+      preorderDeadlineHours: Number(values.get("preorderDeadlineHours")), openingHours,
     }) });
     await loadDashboard();
     message("Restaurant settings saved.");
@@ -228,6 +241,7 @@ document.addEventListener("click", async (event) => {
   const saveTableButton = event.target.closest("[data-save-table]");
   const deleteTableButton = event.target.closest("[data-delete-table]");
   const editItemButton = event.target.closest("[data-edit-item]");
+  const submitSharedButton = event.target.closest("[data-submit-shared]");
   try {
     if (saveButton) {
       const id = saveButton.dataset.saveBooking;
@@ -275,6 +289,11 @@ document.addEventListener("click", async (event) => {
       await api(`/api/admin/tables/${deleteTableButton.dataset.deleteTable}`, { method: "DELETE" });
       await loadDashboard();
       message("Table removed.");
+    }
+    if (submitSharedButton) {
+      await api(`/api/admin/shared-orders/${submitSharedButton.dataset.submitShared}/submit`, { method: "POST" });
+      await loadDashboard();
+      message("Group food order closed and submitted to the restaurant team.");
     }
   } catch (error) { message(error.message, true); }
 });

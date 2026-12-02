@@ -81,6 +81,37 @@ database.exec(`
     instructions TEXT NOT NULL DEFAULT ''
   );
 
+  CREATE TABLE IF NOT EXISTS shared_orders (
+    id TEXT PRIMARY KEY,
+    booking_id TEXT NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
+    share_token_hash TEXT NOT NULL UNIQUE,
+    owner_token_hash TEXT NOT NULL UNIQUE,
+    deadline TEXT NOT NULL,
+    closed_at TEXT,
+    submitted_at TEXT
+  );
+
+  CREATE TABLE IF NOT EXISTS shared_order_guests (
+    id TEXT PRIMARY KEY,
+    shared_order_id TEXT NOT NULL REFERENCES shared_orders(id) ON DELETE CASCADE,
+    guest_name TEXT NOT NULL,
+    guest_email TEXT NOT NULL,
+    allergies TEXT NOT NULL DEFAULT '',
+    dietary_requirements TEXT NOT NULL DEFAULT '',
+    submitted_at TEXT NOT NULL,
+    UNIQUE (shared_order_id, guest_email)
+  );
+
+  CREATE TABLE IF NOT EXISTS shared_order_items (
+    id TEXT PRIMARY KEY,
+    guest_order_id TEXT NOT NULL REFERENCES shared_order_guests(id) ON DELETE CASCADE,
+    menu_item_id TEXT REFERENCES menu_items(id) ON DELETE SET NULL,
+    item_name TEXT NOT NULL,
+    unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+    quantity INTEGER NOT NULL CHECK (quantity BETWEEN 1 AND 100),
+    instructions TEXT NOT NULL DEFAULT ''
+  );
+
   CREATE TABLE IF NOT EXISTS booking_status_history (
     id TEXT PRIMARY KEY,
     booking_id TEXT NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
@@ -103,6 +134,7 @@ const defaults = {
   capacity: 80,
   durationMin: 120,
   prepMin: 15,
+  preorderDeadlineHours: 2,
   openingHours: Object.fromEntries(
     ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [
       day,
