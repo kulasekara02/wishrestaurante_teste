@@ -12,7 +12,7 @@ Visit `http://localhost:3000`. Data is stored in `.data/wish.sqlite` by default;
 
 ## GitHub Pages preview
 
-Pushing changes to `public/` on `main` deploys a static visual preview to GitHub Pages. The workflow enables Pages from GitHub Actions when repository permissions allow it. GitHub Pages cannot run the Node.js/SQLite application: reservation availability, submissions, the admin panel, and shared food ordering are intentionally disabled on the Pages preview. Use the Node.js application for those features; do not treat the Pages preview as a live booking service.
+After a repository admin selects **Settings → Pages → Build and deployment → Source: GitHub Actions**, pushing changes to `public/` on `main` deploys a static visual preview to GitHub Pages. This one-time setting is needed because the current GitHub App session cannot create the Pages site. GitHub Pages cannot run the Node.js/SQLite application: reservation availability, submissions, the admin panel, and shared food ordering are intentionally disabled on the Pages preview. Use the Node.js application for those features; do not treat the Pages preview as a live booking service.
 
 Set a long, unique `ADMIN_PASSWORD` before exposing `/admin`. The admin interface supports reservations and status updates, table setup, capacity and opening-hour settings, and menu editing. No example floor plan is seeded: add the restaurant's actual tables before assigning or confirming seating. Table combinations require a shared join group and the joinable setting on each participating table.
 
